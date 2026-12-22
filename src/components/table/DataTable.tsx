@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   flexRender,
   getCoreRowModel,
-  getFilteredRowModel,
   getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
@@ -15,11 +14,13 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
   Columns3,
+  Filter,
   Pencil,
   Search,
   Settings2,
@@ -45,7 +46,14 @@ export function DataTable({
   onDeleteRow,
   onManageColumns,
 }: DataTableProps) {
-  const [globalFilter, setGlobalFilter] = useState("");
+  // Pending (typing) state — never triggers filtering on its own
+  const [searchText, setSearchText] = useState("");
+  const [selectedColumnIds, setSelectedColumnIds] = useState<Set<string>>(() => new Set());
+  // Committed search — only updated when "Ara" is pressed or Enter is hit in the input
+  const [appliedSearch, setAppliedSearch] = useState<{ query: string; columnIds: string[] }>({
+    query: "",
+    columnIds: [],
+  });
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const [pagination, setPagination] = useState<PaginationState>({
@@ -53,7 +61,9 @@ export function DataTable({
     pageSize: 50,
   });
   const [showColumnsMenu, setShowColumnsMenu] = useState(false);
+  const [showScopeMenu, setShowScopeMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const scopeRef = useRef<HTMLDivElement | null>(null);
 
   // Reset table state when a brand-new column schema is loaded
   const schemaSignature = useMemo(
@@ -64,21 +74,26 @@ export function DataTable({
   useEffect(() => {
     setColumnVisibility({});
     setSorting([]);
-    setGlobalFilter("");
+    setSearchText("");
+    setSelectedColumnIds(new Set());
+    setAppliedSearch({ query: "", columnIds: [] });
     setPagination((prev) => ({ ...prev, pageIndex: 0 }));
   }, [schemaSignature]);
 
-  // Close column menu on outside click
+  // Close the dropdown menus on outside click
   useEffect(() => {
-    if (!showColumnsMenu) return;
+    if (!showColumnsMenu && !showScopeMenu) return;
     const handleClick = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setShowColumnsMenu(false);
       }
+      if (scopeRef.current && !scopeRef.current.contains(e.target as Node)) {
+        setShowScopeMenu(false);
+      }
     };
     document.addEventListener("mousedown", handleClick);
     return () => document.removeEventListener("mousedown", handleClick);
-  }, [showColumnsMenu]);
+  }, [showColumnsMenu, showScopeMenu]);
 
   const tableColumns = useMemo<ColumnDef<RowRecord>[]>(() => {
     return columns.map((col) => ({
@@ -105,40 +120,62 @@ export function DataTable({
     }));
   }, [columns]);
 
+  // The filter runs only when the committed search changes (on "Ara"/Enter), never per keystroke
+  const filteredRows = useMemo(() => {
+    const needle = appliedSearch.query.trim().toLocaleLowerCase("tr");
+    if (!needle) return rows;
+    const scope =
+      appliedSearch.columnIds.length > 0 ? appliedSearch.columnIds : columns.map((c) => c.id);
+    return rows.filter((row) => {
+      for (const id of scope) {
+        const value = row[id];
+        if (value && value.toLocaleLowerCase("tr").includes(needle)) return true;
+      }
+      return false;
+    });
+  }, [rows, columns, appliedSearch]);
+
+  const runSearch = useCallback(() => {
+    setAppliedSearch({ query: searchText, columnIds: [...selectedColumnIds] });
+    setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+  }, [searchText, selectedColumnIds]);
+
+  const clearSearch = useCallback(() => {
+    setSearchText("");
+    setSelectedColumnIds(new Set());
+    setAppliedSearch({ query: "", columnIds: [] });
+    setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+  }, []);
+
+  // "Tümü" behaves as "no explicit scope" — selecting it clears any specific column picks
+  const selectAllColumns = () => setSelectedColumnIds(new Set());
+
+  const toggleColumnScope = (id: string) => {
+    setSelectedColumnIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
   const table = useReactTable({
-    data: rows,
+    data: filteredRows,
     columns: tableColumns,
     state: {
-      globalFilter,
       sorting,
       columnVisibility,
       pagination,
     },
-    onGlobalFilterChange: (value) => {
-      setGlobalFilter(value);
-      setPagination((prev) => ({ ...prev, pageIndex: 0 }));
-    },
     onSortingChange: setSorting,
     onColumnVisibilityChange: setColumnVisibility,
     onPaginationChange: setPagination,
-    globalFilterFn: (row, _columnId, filterValue) => {
-      const needle = String(filterValue ?? "")
-        .toLocaleLowerCase("tr")
-        .trim();
-      if (!needle) return true;
-      for (const col of columns) {
-        const cell = String(row.original[col.id] ?? "").toLocaleLowerCase("tr");
-        if (cell.includes(needle)) return true;
-      }
-      return false;
-    },
     getCoreRowModel: getCoreRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
   });
 
-  const filteredCount = table.getFilteredRowModel().rows.length;
+  const filteredCount = filteredRows.length;
   const pageCount = table.getPageCount();
   const visibleColumnsCount = table.getVisibleLeafColumns().length;
   const hiddenColumnsCount = columns.length - visibleColumnsCount;
@@ -151,25 +188,94 @@ export function DataTable({
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
         {/* Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
-          <div className="relative w-full max-w-sm flex-1 min-w-[220px]">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
-            <input
-              type="text"
-              value={globalFilter}
-              onChange={(e) => setGlobalFilter(e.target.value)}
-              placeholder="Tüm sütunlarda hızlı ara..."
-              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50/60 pl-9 pr-8 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-800"
-            />
-            {globalFilter && (
-              <button
-                type="button"
-                onClick={() => setGlobalFilter("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-700 dark:hover:text-slate-200"
-                aria-label="Aramayı temizle"
+          <div className="flex min-w-[260px] flex-1 flex-wrap items-center gap-2">
+            {/* Search scope (multi-column) selector */}
+            <div className="relative" ref={scopeRef}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowScopeMenu((v) => !v)}
+                title="Aramanın yapılacağı sütunları seçin"
               >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
+                <Filter className="h-3.5 w-3.5" />
+                {selectedColumnIds.size === 0
+                  ? "Tüm Sütunlar"
+                  : `${selectedColumnIds.size} sütun`}
+                <ChevronDown className="h-3 w-3" />
+              </Button>
+
+              {showScopeMenu && (
+                <div className="absolute left-0 top-10 z-30 w-64 rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                  <div className="border-b border-slate-100 px-2 pb-2 pt-1 dark:border-slate-800">
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Arama Kapsamı
+                    </span>
+                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      Birden fazla sütun seçilebilir.
+                    </p>
+                  </div>
+                  <div className="mt-1 max-h-64 space-y-0.5 overflow-y-auto pr-1">
+                    <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800">
+                      <input
+                        type="checkbox"
+                        checked={selectedColumnIds.size === 0}
+                        onChange={selectAllColumns}
+                        className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-800"
+                      />
+                      <span>Tümü (tüm sütunlar)</span>
+                    </label>
+                    <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                    {columns.map((col) => (
+                      <label
+                        key={col.id}
+                        className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedColumnIds.has(col.id)}
+                          onChange={() => toggleColumnScope(col.id)}
+                          className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-800"
+                        />
+                        <span className="truncate">{col.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Search input — commits only on Enter or the "Ara" button, not on every keystroke */}
+            <div className="relative w-full max-w-sm flex-1 min-w-[200px]">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+              <input
+                type="text"
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    runSearch();
+                  }
+                }}
+                placeholder="Aramak için yazın, Enter'a basın..."
+                className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50/60 pl-9 pr-8 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-800"
+              />
+              {searchText && (
+                <button
+                  type="button"
+                  onClick={clearSearch}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                  aria-label="Aramayı temizle"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <Button variant="primary" size="sm" onClick={runSearch}>
+              <Search className="h-3.5 w-3.5" />
+              Ara
+            </Button>
           </div>
 
           <div className="flex items-center gap-2">
@@ -289,8 +395,8 @@ export function DataTable({
                     colSpan={visibleColumnsCount + 2}
                     className="px-6 py-16 text-center text-sm text-slate-500 dark:text-slate-400"
                   >
-                    {globalFilter
-                      ? `"${globalFilter}" aramasıyla eşleşen satır bulunamadı.`
+                    {appliedSearch.query
+                      ? `"${appliedSearch.query}" aramasıyla eşleşen satır bulunamadı.`
                       : "Bu tabloda henüz gösterilecek satır yok."}
                   </td>
                 </tr>
