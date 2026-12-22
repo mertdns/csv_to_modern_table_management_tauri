@@ -61,6 +61,27 @@ html.dark {
   animation: toast-in 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Indeterminate loading bar sweep */
+@keyframes loading-bar-slide {
+  0% {
+    left: -40%;
+  }
+  60% {
+    left: 100%;
+  }
+  100% {
+    left: 100%;
+  }
+}
+
+.loading-bar-indeterminate {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  animation: loading-bar-slide 1.4s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
 /* Subtle custom scrollbars for large tables */
 ::-webkit-scrollbar {
   width: 9px;

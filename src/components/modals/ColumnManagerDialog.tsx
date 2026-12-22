@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { ColumnMeta, DeletedColumnBackup, RowRecord } from "@/types/dataset";
 import { Button } from "@/components/ui/Button";
+import { LoadingBar } from "@/components/ui/LoadingBar";
 import { cn } from "@/lib/utils";
 
 interface ColumnManagerDialogProps {
@@ -175,6 +176,12 @@ export function ColumnManagerDialog({
             <X className="h-4 w-4" />
           </Button>
         </div>
+
+        {/* Inline loading bar for restore / delete operations */}
+        <LoadingBar
+          active={isRestoring || isDeleting || isDeletingBackup}
+          label="Sütun işlemi sürüyor"
+        />
 
         <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
           {/* Restore deleted columns from backup (manual, on demand) */}

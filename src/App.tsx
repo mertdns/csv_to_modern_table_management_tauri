@@ -48,6 +48,7 @@ import { RowEditorSheet } from "@/components/table/RowEditorSheet";
 import { ExportDialog } from "@/components/modals/ExportDialog";
 import { WarningsDialog } from "@/components/modals/WarningsDialog";
 import { ColumnManagerDialog } from "@/components/modals/ColumnManagerDialog";
+import { LoadingBar } from "@/components/ui/LoadingBar";
 
 interface ToastState {
   id: string;
@@ -833,6 +834,13 @@ export function App() {
       onDragLeave={handleHtmlDragLeave}
       onDrop={handleHtmlDrop}
     >
+      {/* Global loading bar shown during long-running operations */}
+      <LoadingBar
+        active={isImporting || isExporting || isCheckingDraft}
+        fixed
+        label="İşleniyor"
+      />
+
       {/* Hidden browser fallback file input */}
       <input
         ref={fileInputRef}
@@ -877,6 +885,7 @@ export function App() {
           />
         ) : (
           <DataTable
+            key={dataset.importedAt}
             columns={dataset.columns}
             rows={dataset.rows}
             onEditRow={(row, displayIndex) =>
