@@ -52,6 +52,7 @@ import { RowEditorSheet } from "@/components/table/RowEditorSheet";
 import { ExportDialog } from "@/components/modals/ExportDialog";
 import { WarningsDialog } from "@/components/modals/WarningsDialog";
 import { ColumnManagerDialog } from "@/components/modals/ColumnManagerDialog";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { LoadingBar } from "@/components/ui/LoadingBar";
 
 interface ToastState {
@@ -82,6 +83,7 @@ export function App() {
   const [showColumnManager, setShowColumnManager] = useState(false);
   const [pendingBackup, setPendingBackup] = useState<ColumnBackupIndexRecord | null>(null);
   const [backupColumns, setBackupColumns] = useState<DeletedColumnBackup[]>([]);
+  const [pendingDeleteRow, setPendingDeleteRow] = useState<RowRecord | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const { theme, toggleTheme } = useTheme();
@@ -426,7 +428,8 @@ export function App() {
     }
   };
 
-  const handleDeleteRow = (rowToDelete: RowRecord) => {
+  // Actually removes the row (runs only after the user confirms)
+  const performDeleteRow = (rowToDelete: RowRecord) => {
     if (!dataset) return;
     const index = dataset.rows.findIndex((r) => r.__id === rowToDelete.__id);
     if (index === -1) return;
@@ -448,6 +451,12 @@ export function App() {
       });
       setIsDirty(true);
     });
+  };
+
+  // Opens the confirmation dialog before deleting a row
+  const requestDeleteRow = (row: RowRecord) => {
+    setEditorState(null);
+    setPendingDeleteRow(row);
   };
 
   // Warning fix: give a generated "Ek Sütun" column a real header
@@ -933,7 +942,7 @@ export function App() {
             onEditRow={(row, displayIndex) =>
               setEditorState({ mode: "edit", row, displayIndex })
             }
-            onDeleteRow={handleDeleteRow}
+            onDeleteRow={requestDeleteRow}
             onManageColumns={() => setShowColumnManager(true)}
           />
         )}
@@ -973,7 +982,7 @@ export function App() {
           onSave={handleSaveRow}
           onDelete={
             editorState.mode === "edit" && editorState.row
-              ? () => handleDeleteRow(editorState.row!)
+              ? () => requestDeleteRow(editorState.row!)
               : undefined
           }
           onClose={() => setEditorState(null)}
@@ -1015,6 +1024,22 @@ export function App() {
           onRestoreColumns={handleRestoreColumns}
           onDeleteBackupColumn={handleDeleteBackupColumn}
           onClose={() => setShowColumnManager(false)}
+        />
+      )}
+
+      {/* Row delete confirmation */}
+      {pendingDeleteRow && (
+        <ConfirmDialog
+          title="Satırı silmek istediğinize emin misiniz?"
+          description="Bu satır tablodan kaldırılacak. Silme işleminden sonra kısa süre 'Geri Al' ile geri getirebilirsiniz."
+          confirmLabel="Satırı Sil"
+          cancelLabel="Vazgeç"
+          tone="danger"
+          onConfirm={() => {
+            performDeleteRow(pendingDeleteRow);
+            setPendingDeleteRow(null);
+          }}
+          onCancel={() => setPendingDeleteRow(null)}
         />
       )}
 
