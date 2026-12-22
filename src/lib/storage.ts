@@ -21,6 +21,7 @@ const LOCAL_STORAGE_KEY = "avd_csv_draft_v1";
 const BACKUP_DIR = "backups";
 const BACKUP_INDEX_KEY = "avd_column_backups_v1";
 const BROWSER_BACKUP_PREFIX = "avd_colbackup_content_";
+const LAST_FILE_KEY = "avd_last_opened_file_v1";
 
 /**
  * Ensures the appData/drafts directory exists before writing.
@@ -154,6 +155,43 @@ export async function importCsvFromFileObject(file: File): Promise<{
  */
 export async function writeCsvToPath(filePath: string, csvContent: string): Promise<void> {
   await writeTextFile(filePath, csvContent);
+}
+
+/** Remembers the most recently opened CSV path so it can be reopened on the next launch. */
+export function saveLastOpenedFilePath(filePath: string): void {
+  try {
+    window.localStorage.setItem(LAST_FILE_KEY, filePath);
+  } catch (err) {
+    console.warn("Son dosya yolu kaydedilemedi:", err);
+  }
+}
+
+/** Returns the last opened CSV path, or null when none is stored. */
+export function loadLastOpenedFilePath(): string | null {
+  try {
+    return window.localStorage.getItem(LAST_FILE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Forgets the remembered path (used when the file no longer exists on disk). */
+export function clearLastOpenedFilePath(): void {
+  try {
+    window.localStorage.removeItem(LAST_FILE_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
+/** Returns true when the given absolute path points to an existing file (Tauri only). */
+export async function csvPathExists(filePath: string): Promise<boolean> {
+  if (!isTauriEnvironment()) return false;
+  try {
+    return await exists(filePath);
+  } catch {
+    return false;
+  }
 }
 
 /** Reads the localStorage index of deleted-column backup files. */

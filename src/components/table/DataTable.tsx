@@ -250,7 +250,15 @@ export function DataTable({
               <input
                 type="text"
                 value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setSearchText(value);
+                  // Kutu elle tamamen boşaltılırsa, aktif filtreyi otomatik sıfırla
+                  if (value === "" && appliedSearch.query !== "") {
+                    setAppliedSearch({ query: "", columnIds: [] });
+                    setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+                  }
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
                     e.preventDefault();

@@ -19,15 +19,19 @@ import {
 } from "@/lib/csv";
 import {
   backupAndClearDraft,
+  clearLastOpenedFilePath,
+  csvPathExists,
   deleteColumnBackup,
   downloadCsvInBrowser,
   findMatchingBackup,
   importCsvFromFileObject,
   importCsvFromPath,
   loadDraft,
+  loadLastOpenedFilePath,
   overwriteColumnBackup,
   readColumnBackup,
   removeBackupRecord,
+  saveLastOpenedFilePath,
   upsertBackupRecord,
   writeCsvToPath,
   writeNewColumnBackup,
@@ -126,22 +130,6 @@ export function App() {
     );
   }, [dataset, saveNow, showToast]);
 
-  // Check for an existing auto-saved draft on startup
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      const existing = await loadDraft();
-      if (!active) return;
-      if (existing && existing.dataset.columns.length > 0) {
-        setPendingDraft(existing);
-      }
-      setIsCheckingDraft(false);
-    })();
-    return () => {
-      active = false;
-    };
-  }, []);
-
   // Load the deleted-column entries from the matched backup file so the user can pick which to restore
   useEffect(() => {
     let active = true;
@@ -180,6 +168,11 @@ export function App() {
         setPendingDraft(null);
       }
 
+      // Remember the path so the file can be reopened automatically on the next launch
+      if (newDataset.sourceFilePath) {
+        saveLastOpenedFilePath(newDataset.sourceFilePath);
+      }
+
       setDataset(newDataset);
       setIsDirty(false);
       setAutoSaveEnabled(true);
@@ -199,6 +192,53 @@ export function App() {
     },
     [pendingDraft, showToast]
   );
+
+  // Reopens the most recently opened file from disk. Returns true when a file was loaded.
+  const openLastOpenedFile = useCallback(async (): Promise<boolean> => {
+    const lastPath = loadLastOpenedFilePath();
+    if (!lastPath) return false;
+
+    const stillThere = await csvPathExists(lastPath);
+    if (!stillThere) {
+      clearLastOpenedFilePath();
+      showToast("Son açılan dosya bulunamadı, lütfen dosyayı tekrar seçin.", "error");
+      return false;
+    }
+
+    try {
+      const { dataset: parsed, encoding } = await importCsvFromPath(lastPath);
+      await loadImportedDataset(parsed, encoding);
+      return true;
+    } catch (err) {
+      console.warn("Son dosya otomatik açılamadı:", err);
+      showToast(
+        `Son dosya açılamadı: ${err instanceof Error ? err.message : "Bilinmeyen hata"}`,
+        "error"
+      );
+      return false;
+    }
+  }, [loadImportedDataset, showToast]);
+
+  // On startup: restore an unsaved draft if present, otherwise reopen the last opened file
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const existing = await loadDraft();
+      if (!active) return;
+      if (existing && existing.dataset.columns.length > 0) {
+        setPendingDraft(existing);
+        setIsCheckingDraft(false);
+        return;
+      }
+      await openLastOpenedFile();
+      if (active) setIsCheckingDraft(false);
+    })();
+    return () => {
+      active = false;
+    };
+    // Runs only on mount; openLastOpenedFile always reads the latest stored path
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleImportPath = useCallback(
     async (filePath: string) => {
@@ -350,6 +390,8 @@ export function App() {
     }
     setPendingDraft(null);
     showToast("Taslak temizlendi (yedek alındı).", "info");
+    // After discarding the draft, fall back to the file on disk
+    await openLastOpenedFile();
   };
 
   // CRUD handlers
