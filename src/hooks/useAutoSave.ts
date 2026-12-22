@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AutoSaveStatus, Dataset } from "@/types/dataset";
-import { saveDraftAtomic } from "@/lib/storage";
+import { saveDraftAtomic, writeCsvToPath } from "@/lib/storage";
+import { serializeDatasetToCsv } from "@/lib/csv";
+import { isTauriEnvironment } from "@/lib/utils";
 
 interface UseAutoSaveOptions {
   dataset: Dataset | null;
@@ -25,7 +27,7 @@ export function useAutoSave({
   datasetRef.current = dataset;
   isDirtyRef.current = isDirty;
 
-  // Shared persistence routine used by both the debounced auto-save and the manual save button
+  // Shared persistence routine used by any change and the manual save button
   const persist = useCallback(async (): Promise<boolean> => {
     const current = datasetRef.current;
     if (!current) return false;
@@ -33,12 +35,25 @@ export function useAutoSave({
     setStatus("saving");
     try {
       const now = new Date().toISOString();
-      await saveDraftAtomic({
-        version: 1,
-        savedAt: now,
-        isDirty: isDirtyRef.current,
-        dataset: current,
-      });
+
+      // Disk-backed files are written straight back to their original path on every
+      // change; browser/unsaved datasets fall back to the local draft store
+      if (isTauriEnvironment() && current.sourceFilePath) {
+        const csvText = serializeDatasetToCsv(current, {
+          delimiter: current.delimiter,
+          includeBom: true,
+          useRawHeaders: true,
+        });
+        await writeCsvToPath(current.sourceFilePath, csvText);
+      } else {
+        await saveDraftAtomic({
+          version: 1,
+          savedAt: now,
+          isDirty: isDirtyRef.current,
+          dataset: current,
+        });
+      }
+
       setLastSavedAt(now);
       setStatus("saved");
       setErrorMessage(null);
@@ -46,7 +61,7 @@ export function useAutoSave({
     } catch (err) {
       console.error("Otomatik kayıt hatası:", err);
       setStatus("error");
-      setErrorMessage(err instanceof Error ? err.message : "Taslak kaydedilemedi");
+      setErrorMessage(err instanceof Error ? err.message : "Kaydedilemedi");
       return false;
     }
   }, []);

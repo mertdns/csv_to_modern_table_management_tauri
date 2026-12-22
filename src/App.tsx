@@ -122,12 +122,12 @@ export function App() {
     debounceMs: 300,
   });
 
-  // Manual save triggered by the user's "Kaydet" button (bypasses the debounce)
+  // "Kaydet" button: writes immediately without waiting for the debounced auto-save
   const handleManualSave = useCallback(async () => {
     if (!dataset) return;
     const ok = await saveNow();
     showToast(
-      ok ? "Çalışmanız kaydedildi." : "Kaydetme başarısız oldu.",
+      ok ? "Değişiklikler kaydedildi." : "Kaydetme başarısız oldu.",
       ok ? "success" : "error"
     );
   }, [dataset, saveNow, showToast]);

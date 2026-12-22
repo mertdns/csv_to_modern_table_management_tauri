@@ -69,9 +69,9 @@ export function TopBar({
             {dataset && isDirty && (
               <span
                 className="inline-flex shrink-0 items-center rounded-full border border-amber-200/80 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-300"
-                title="Henüz dışa aktarılmamış değişiklikler var"
+                title="Değişiklikler kaydediliyor"
               >
-                Taslak
+                Kaydediliyor
               </span>
             )}
           </div>
@@ -99,7 +99,7 @@ export function TopBar({
             size="sm"
             onClick={onManualSave}
             className="bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 dark:hover:bg-emerald-500 dark:active:bg-emerald-600"
-            title="Değişiklikleri şimdi kaydet"
+            title="Değişiklikleri hemen kaydet"
           >
             {autoSaveStatus === "saving" ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -212,7 +212,7 @@ function SaveBadge({
     return (
       <span
         className="hidden items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50/70 px-2.5 py-1 text-[11px] font-medium text-emerald-700 md:inline-flex dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
-        title="Tüm değişiklikler yerel taslağa kaydedildi"
+        title="Tüm değişiklikler kaydedildi"
       >
         <CheckCircle2 className="h-3 w-3" />
         Oto-kayıt • {formatTimeTR(lastSavedAt)}
