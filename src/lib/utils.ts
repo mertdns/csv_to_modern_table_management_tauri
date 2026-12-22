@@ -76,6 +76,36 @@ export function computeRowFingerprint(row: RowRecord, basisColumnIds: string[]):
   return `${(h1 >>> 0).toString(36)}-${(h2 >>> 0).toString(36)}`;
 }
 
+/**
+ * Reads a human-readable message out of any thrown value.
+ * Tauri's invoke rejects with plain strings/objects (not Error instances), so
+ * `err instanceof Error` alone leaves the UI with a useless fallback text.
+ */
+export function getErrorMessage(err: unknown, fallback = "Bilinmeyen hata"): string {
+  if (err instanceof Error && err.message) return err.message;
+  if (typeof err === "string" && err.trim()) return err;
+  if (err && typeof err === "object") {
+    const record = err as Record<string, unknown>;
+    const message = record.message ?? record.error ?? record.details;
+    if (typeof message === "string" && message.trim()) return message;
+    try {
+      const json = JSON.stringify(err);
+      if (json && json !== "{}") return json;
+    } catch {
+      // stringify edilemedi, aşağıdaki son çareye düş
+    }
+  }
+  const text = String(err ?? "");
+  return text && text !== "[object Object]" ? text : fallback;
+}
+
+/** True when a message looks like a Tauri fs scope/permission rejection rather than a plain IO error. */
+export function isPermissionError(message: string): boolean {
+  return /forbidden path|not allowed|scope|permission denied|access is denied|os error 5\b/i.test(
+    message
+  );
+}
+
 export function isTauriEnvironment(): boolean {
   return (
     typeof window !== "undefined" &&

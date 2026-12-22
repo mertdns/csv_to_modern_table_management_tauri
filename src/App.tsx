@@ -40,6 +40,8 @@ import {
   buildColumnBackupFileName,
   computeRowFingerprint,
   generateId,
+  getErrorMessage,
+  isPermissionError,
   isTauriEnvironment,
 } from "@/lib/utils";
 import { useAutoSave } from "@/hooks/useAutoSave";
@@ -135,14 +137,27 @@ export function App() {
   // Kayıt hatası oluştuğunda tam hata metnini kullanıcıya göster (badge tooltip'inde kalmasın)
   const lastSaveErrorRef = useRef<string | null>(null);
   useEffect(() => {
-    if (autoSaveError) {
-      if (autoSaveError !== lastSaveErrorRef.current) {
-        lastSaveErrorRef.current = autoSaveError;
-        showToast(`Kayıt hatası: ${autoSaveError}`, "error");
-      }
-    } else {
+    if (!autoSaveError) {
       lastSaveErrorRef.current = null;
+      return;
     }
+    if (autoSaveError === lastSaveErrorRef.current) return;
+    lastSaveErrorRef.current = autoSaveError;
+
+    // Dosya izni bayatladıysa hata göstermek yerine ana (dosya seçme) ekranına dön
+    if (isPermissionError(autoSaveError)) {
+      clearLastOpenedFilePath();
+      setDataset(null);
+      setIsDirty(false);
+      setAutoSaveEnabled(false);
+      showToast(
+        "Dosya izni süresi doldu. Devam etmek için lütfen dosyayı yeniden seçin.",
+        "info"
+      );
+      return;
+    }
+
+    showToast(`Kayıt hatası: ${autoSaveError}`, "error");
   }, [autoSaveError, showToast]);
 
   // Load the deleted-column entries from the matched backup file so the user can pick which to restore
@@ -226,8 +241,9 @@ export function App() {
       return true;
     } catch (err) {
       console.warn("Son dosya otomatik açılamadı:", err);
+      clearLastOpenedFilePath();
       showToast(
-        `Son dosya açılamadı: ${err instanceof Error ? err.message : "Bilinmeyen hata"}`,
+        `Son dosya açılamadı: ${getErrorMessage(err)}`,
         "error"
       );
       return false;
@@ -268,7 +284,7 @@ export function App() {
       } catch (err) {
         console.error("CSV okuma hatası:", err);
         showToast(
-          `CSV okunamadı: ${err instanceof Error ? err.message : "Bilinmeyen hata"}`,
+          `CSV okunamadı: ${getErrorMessage(err)}`,
           "error"
         );
       } finally {
@@ -291,7 +307,7 @@ export function App() {
       } catch (err) {
         console.error("CSV okuma hatası:", err);
         showToast(
-          `CSV okunamadı: ${err instanceof Error ? err.message : "Bilinmeyen hata"}`,
+          `CSV okunamadı: ${getErrorMessage(err)}`,
           "error"
         );
       } finally {
@@ -883,7 +899,7 @@ export function App() {
     } catch (err) {
       console.error("CSV export hatası:", err);
       showToast(
-        `Dışa aktarma başarısız: ${err instanceof Error ? err.message : "Bilinmeyen hata"}`,
+        `Dışa aktarma başarısız: ${getErrorMessage(err)}`,
         "error"
       );
     } finally {

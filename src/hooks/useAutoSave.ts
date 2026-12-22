@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AutoSaveStatus, Dataset } from "@/types/dataset";
 import { saveDraftAtomic, writeCsvToPath } from "@/lib/storage";
 import { serializeDatasetToCsv } from "@/lib/csv";
-import { isTauriEnvironment } from "@/lib/utils";
+import { getErrorMessage, isTauriEnvironment } from "@/lib/utils";
 
 interface UseAutoSaveOptions {
   dataset: Dataset | null;
@@ -61,7 +61,7 @@ export function useAutoSave({
     } catch (err) {
       console.error("Otomatik kayıt hatası:", err);
       setStatus("error");
-      setErrorMessage(err instanceof Error ? err.message : "Kaydedilemedi");
+      setErrorMessage(getErrorMessage(err, "Kaydedilemedi"));
       return false;
     }
   }, []);
