@@ -135,10 +135,18 @@ export function DataTable({
     });
   }, [rows, columns, appliedSearch]);
 
+  // Belirtilen sorguyu anında uygular (Enter/buton veya toplu giriş için ortak yol)
+  const commitSearch = useCallback(
+    (query: string) => {
+      setAppliedSearch({ query, columnIds: [...selectedColumnIds] });
+      setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+    },
+    [selectedColumnIds]
+  );
+
   const runSearch = useCallback(() => {
-    setAppliedSearch({ query: searchText, columnIds: [...selectedColumnIds] });
-    setPagination((prev) => ({ ...prev, pageIndex: 0 }));
-  }, [searchText, selectedColumnIds]);
+    commitSearch(searchText);
+  }, [commitSearch, searchText]);
 
   const clearSearch = useCallback(() => {
     setSearchText("");
@@ -252,11 +260,23 @@ export function DataTable({
                 value={searchText}
                 onChange={(e) => {
                   const value = e.target.value;
-                  setSearchText(value);
+
                   // Kutu elle tamamen boşaltılırsa, aktif filtreyi otomatik sıfırla
-                  if (value === "" && appliedSearch.query !== "") {
-                    setAppliedSearch({ query: "", columnIds: [] });
-                    setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+                  if (value === "") {
+                    setSearchText("");
+                    if (appliedSearch.query !== "") {
+                      setAppliedSearch({ query: "", columnIds: [] });
+                      setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+                    }
+                    return;
+                  }
+
+                  // Tek seferde 1'den fazla karakter girildiyse (paste / barkod okuyucu)
+                  // tek tek yazım beklemeden otomatik ara
+                  const insertedLength = value.length - searchText.length;
+                  setSearchText(value);
+                  if (insertedLength > 1) {
+                    commitSearch(value);
                   }
                 }}
                 onKeyDown={(e) => {
