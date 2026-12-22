@@ -34,14 +34,13 @@ async function ensureDraftDir(): Promise<void> {
 }
 
 /**
- * Loads an existing draft envelope from appDataDir (or localStorage in browser preview).
+ * Loads an existing draft envelope from appDataDir (Tauri only).
  */
 export async function loadDraft(): Promise<DraftEnvelope | null> {
   try {
     if (!isTauriEnvironment()) {
-      const raw = window.localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (!raw) return null;
-      return JSON.parse(raw) as DraftEnvelope;
+      // Tarayıcıda tüm veri seti localStorage'da tutulmaz; veri yalnızca dosyadan okunur.
+      return null;
     }
 
     const fileExists = await exists(DRAFT_FILE, { baseDir: BaseDirectory.AppData });
@@ -67,12 +66,19 @@ export async function loadDraft(): Promise<DraftEnvelope | null> {
  * so a sudden power loss never corrupts the previous good snapshot.
  */
 export async function saveDraftAtomic(envelope: DraftEnvelope): Promise<void> {
-  const payload = JSON.stringify(envelope);
-
   if (!isTauriEnvironment()) {
-    window.localStorage.setItem(LOCAL_STORAGE_KEY, payload);
+    // Tarayıcıda kalıcı depolama yoktur; tüm veri setini localStorage'da tutmak
+    // kotayı aştığı için bu yol tamamen kaldırıldı. Eski sürümden kalan büyük
+    // blob'u da temizleyerek kotayı boşalt.
+    try {
+      window.localStorage.removeItem(LOCAL_STORAGE_KEY);
+    } catch {
+      // yoksay
+    }
     return;
   }
+
+  const payload = JSON.stringify(envelope);
 
   await ensureDraftDir();
   await writeTextFile(DRAFT_TMP_FILE, payload, { baseDir: BaseDirectory.AppData });
@@ -227,10 +233,13 @@ export function removeBackupRecord(backupFileName: string): void {
 }
 
 /**
- * Finds the backup that belongs to the given dataset.
- * Matching prefers the exact source path, then falls back to file name + column signature.
+ * Finds the backup that belongs to the given dataset. Verification order:
+ *  1. Exact source path match — the definitive identity when both paths are known.
+ *  2. File name + column signature fallback (browser, or a file that was moved).
+ *     A name-based candidate is rejected when it is tied to a *different* path that
+ *     still exists on disk, so a same-named unrelated file can never be matched.
  */
-export function findMatchingBackup(dataset: Dataset): ColumnBackupIndexRecord | null {
+export async function findMatchingBackup(dataset: Dataset): Promise<ColumnBackupIndexRecord | null> {
   const records = loadBackupIndex();
   if (records.length === 0) return null;
 
@@ -242,12 +251,27 @@ export function findMatchingBackup(dataset: Dataset): ColumnBackupIndexRecord | 
   }
 
   const currentLabels = new Set(dataset.columns.map((c) => c.label));
-  const byName = records.find(
+  const candidates = records.filter(
     (r) =>
       r.originalFileName === dataset.sourceFileName &&
       r.columnSignature.every((label) => currentLabels.has(label))
   );
-  return byName ?? null;
+
+  for (const candidate of candidates) {
+    // Kaydın bilinen yolu açık dosyanınkinden farklıysa ve o yol hâlâ diskte varsa,
+    // bu başka bir dosyadır. (Yol artık yoksa dosya taşınmış olabilir, o zaman eşleşir.)
+    if (
+      candidate.originalFilePath &&
+      dataset.sourceFilePath &&
+      candidate.originalFilePath !== dataset.sourceFilePath &&
+      (await csvPathExists(candidate.originalFilePath))
+    ) {
+      continue;
+    }
+    return candidate;
+  }
+
+  return null;
 }
 
 /**

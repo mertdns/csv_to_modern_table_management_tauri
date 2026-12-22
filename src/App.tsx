@@ -103,7 +103,7 @@ export function App() {
       setToast({ id: generateId(), message, tone, undoAction });
       toastTimerRef.current = window.setTimeout(
         () => setToast(null),
-        undoAction ? 6000 : 3800
+        undoAction ? 6000 : tone === "error" ? 9000 : 3800
       );
     },
     []
@@ -126,11 +126,24 @@ export function App() {
   const handleManualSave = useCallback(async () => {
     if (!dataset) return;
     const ok = await saveNow();
-    showToast(
-      ok ? "Değişiklikler kaydedildi." : "Kaydetme başarısız oldu.",
-      ok ? "success" : "error"
-    );
+    if (ok) {
+      showToast("Değişiklikler kaydedildi.", "success");
+    }
+    // Hata durumunda tam mesaj aşağıdaki autoSaveError effect'i ile gösterilir
   }, [dataset, saveNow, showToast]);
+
+  // Kayıt hatası oluştuğunda tam hata metnini kullanıcıya göster (badge tooltip'inde kalmasın)
+  const lastSaveErrorRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (autoSaveError) {
+      if (autoSaveError !== lastSaveErrorRef.current) {
+        lastSaveErrorRef.current = autoSaveError;
+        showToast(`Kayıt hatası: ${autoSaveError}`, "error");
+      }
+    } else {
+      lastSaveErrorRef.current = null;
+    }
+  }, [autoSaveError, showToast]);
 
   // Load the deleted-column entries from the matched backup file so the user can pick which to restore
   useEffect(() => {
@@ -181,7 +194,7 @@ export function App() {
       setEditorState(null);
 
       // Look up whether a deleted-column backup exists for this file (shown as a manual restore option)
-      setPendingBackup(findMatchingBackup(newDataset));
+      setPendingBackup(await findMatchingBackup(newDataset));
 
       const warnSuffix =
         newDataset.warnings.length > 0
@@ -581,7 +594,7 @@ export function App() {
         rowCount: dataset.rows.length,
       };
 
-      const existingRecord = pendingBackup ?? findMatchingBackup(dataset);
+      const existingRecord = pendingBackup ?? (await findMatchingBackup(dataset));
       let backupPath: string | null;
       let backupFile: ColumnBackupFile;
 
