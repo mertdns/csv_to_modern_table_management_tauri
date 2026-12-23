@@ -49,3 +49,6 @@ Desktop.ini
 *.local
 .cache/
 .vite/
+
+# ---------- Dİğer ----------
+avd/
